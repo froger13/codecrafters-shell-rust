@@ -10,9 +10,13 @@ fn main() {
 
     let mut commands: HashSet<&'static str> = HashSet::new();
     // Wait for user input
+
+    // interface to input
+    let stdin = io::stdin();
+
     loop {
-        let stdin = io::stdin();
         let mut input = String::new();
+        // read user line
         stdin.read_line(&mut input).unwrap();
 
         if !commands.contains(&input.trim()) {
