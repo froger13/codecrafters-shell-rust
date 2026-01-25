@@ -82,5 +82,5 @@ fn exit() -> ! {
 }
 
 fn command_not_found(command: &str) {
-    println!("{}: command not found", command);
+    println!("{}: not found", command);
 }
