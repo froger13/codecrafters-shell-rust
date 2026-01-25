@@ -32,7 +32,6 @@ fn main() {
             "echo" => println!("{}", tokens[1..].join(" ")),
             _ => {
                 println!("{}: command not found", command);
-                print_prompt();
             }
         }
 
