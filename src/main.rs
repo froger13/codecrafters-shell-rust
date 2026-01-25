@@ -1,7 +1,3 @@
-use std::collections::HashSet;
-#[allow(unused_imports)]
-use std::io::{self, Write};
-
 /*
 Notes:
 - el stdout es un buffer, por lo cual espera a tener todo llisto para poder mostrar en conosola
@@ -17,6 +13,10 @@ Mejoras:
 un simple string. Asi se pone en practica la poo
 
 */
+
+use std::io::Write;
+
+const BUILTIN_COMMANDS: [&str; 3] = ["echo", "exit", "type"];
 
 struct Command<'a> {
     name: &'a str,
@@ -36,11 +36,13 @@ impl<'a> Command<'a> {
 }
 
 fn main() {
-    let commands = HashSet::from(["echo", "exit", "type"]);
+    let env_path = std::env::var("PATH").unwrap();
+    let paths: Vec<_> = std::env::split_paths(&env_path).collect();
+
     // iniciamos el stdout buffer
     print_prompt();
     // interface to input
-    let stdin = io::stdin();
+    let stdin = std::io::stdin();
 
     loop {
         let mut input = String::new();
@@ -55,11 +57,29 @@ fn main() {
             "echo" => println!("{}", command.args.join(" ")),
             "type" => {
                 let command_find = command.args.join("");
-                if commands.contains(command_find.as_str()) {
+
+                if BUILTIN_COMMANDS.contains(&command_find.as_str()) {
                     println!("{} is a shell builtin", command_find);
-                } else {
-                    command_not_found(&command_find);
+                    print_prompt();
+
+                    continue;
                 }
+
+                let command_found = paths.iter().find_map(|p| {
+                    if p.ends_with(&command_find) {
+                        Some(p.display())
+                    } else {
+                        None
+                    }
+                });
+
+                if command_found.is_none() {
+                    command_not_found(&command_find);
+                    print_prompt();
+                    continue;
+                }
+
+                println!("{} is {}", command_find, command_found.unwrap());
             }
             _ => command_not_found(&command.name),
         }
@@ -74,7 +94,7 @@ fn print_prompt() {
 }
 
 fn flush() {
-    io::stdout().flush().unwrap();
+    std::io::stdout().flush().unwrap();
 }
 
 fn exit() -> ! {
