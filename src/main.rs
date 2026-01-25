@@ -61,12 +61,11 @@ fn main() {
                 if BUILTIN_COMMANDS.contains(&command_find.as_str()) {
                     println!("{} is a shell builtin", command_find);
                     print_prompt();
-
                     continue;
                 }
 
                 let command_found = paths.iter().find_map(|p| {
-                    if p.ends_with(&command_find) {
+                    if p.display().to_string().contains(&command_find) {
                         Some(p.display())
                     } else {
                         None
