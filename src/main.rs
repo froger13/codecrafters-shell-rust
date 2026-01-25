@@ -13,10 +13,7 @@ de stdout en ese momento
 
 fn main() {
     // iniciamos el stdout buffer
-    print_begin();
-    let mut commands: HashSet<&'static str> = HashSet::new();
-
-    commands.insert("exit");
+    print_prompt();
     // interface to input
     let stdin = io::stdin();
 
@@ -26,21 +23,32 @@ fn main() {
         // leemos el buffer de lectura
         stdin.read_line(&mut input).unwrap();
 
-        match input.trim().to_lowercase().as_str() {
-            "exit" => std::process::exit(0),
+        let tokens: Vec<&str> = input.split_whitespace().collect();
+
+        let command = tokens[0].trim().to_lowercase();
+
+        match command.as_str() {
+            "exit" => exit(),
+            "echo" => println!("{}", tokens[1..].join(" ")),
             _ => {
-                println!("{}: command not found", input.trim());
-                print_begin();
+                println!("{}: command not found", command);
+                print_prompt();
             }
         }
+
+        print_prompt();
     }
 }
 
-fn print_begin() {
+fn print_prompt() {
     print!("$ ");
     flush();
 }
 
 fn flush() {
     io::stdout().flush().unwrap();
+}
+
+fn exit() -> ! {
+    std::process::exit(0)
 }
