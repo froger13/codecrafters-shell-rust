@@ -14,10 +14,7 @@ un simple string. Asi se pone en practica la poo
 
 */
 
-use std::{
-    io::{Read, Write},
-    path::PathBuf,
-};
+use std::{io::Write, path::PathBuf};
 
 const BUILTIN_COMMANDS: [&str; 3] = ["echo", "exit", "type"];
 
@@ -119,7 +116,7 @@ impl RunnableCommand for TypeCommand {
 }
 
 struct ExternalCommand {
-    name: String,
+    _name: String,
     program: PathBuf,
     args: Vec<String>,
 }
@@ -127,7 +124,7 @@ struct ExternalCommand {
 impl ExternalCommand {
     pub fn new(name: String, program: PathBuf, args: Vec<String>) -> Self {
         Self {
-            name,
+            _name: name,
             program,
             args,
         }
@@ -136,21 +133,13 @@ impl ExternalCommand {
 
 impl RunnableCommand for ExternalCommand {
     fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
-        use std::process::{Command, Stdio};
+        use std::process::Command;
 
-        let mut child = Command::new(&self.name)
+        let mut child = Command::new(&self.program)
             .args(&self.args)
-            // .stdout(Stdio::piped())
-            // .stderr(Stdio::piped())
             .spawn()
             .map_err(|_| CommandError::Execute)?;
 
-        if let Some(out) = child.stdout.as_mut() {
-            let mut buf = String::new();
-            out.read_to_string(&mut buf).unwrap();
-
-            println!("{}", buf);
-        }
         child.wait().map_err(|_| CommandError::Execute)?;
 
         Ok(())
