@@ -14,78 +14,226 @@ un simple string. Asi se pone en practica la poo
 
 */
 
-use std::io::Write;
+use std::{
+    io::{Read, Write},
+    path::PathBuf,
+};
 
 const BUILTIN_COMMANDS: [&str; 3] = ["echo", "exit", "type"];
 
-struct Command<'a> {
+enum CommandError {
+    NotFound(String),
+    Execute,
+}
+
+struct ParsedCommand<'a> {
     name: &'a str,
     args: Vec<&'a str>,
 }
 
-impl<'a> Command<'a> {
-    pub fn parse(input: &'a str) -> Self {
+impl<'a> ParsedCommand<'a> {
+    fn parse(input: &'a str) -> Self {
         let mut tokens = input.split_whitespace();
-
         let name = tokens.next().unwrap();
-
         let args = tokens.collect();
 
         Self { name, args }
     }
 }
 
+struct RunnableCommandContext<'a> {
+    paths: &'a Vec<PathBuf>,
+}
+
+trait RunnableCommand {
+    fn run(&self, context: RunnableCommandContext) -> Result<(), CommandError>;
+}
+
+struct EchoCommand {
+    args: Vec<String>,
+}
+
+impl EchoCommand {
+    pub fn new(args: Vec<String>) -> Self {
+        Self { args }
+    }
+}
+
+impl RunnableCommand for EchoCommand {
+    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
+        let text = self.args.join(" ");
+        println!("{}", text);
+        Ok(())
+    }
+}
+
+struct ExitCommand;
+
+impl ExitCommand {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl RunnableCommand for ExitCommand {
+    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
+        std::process::exit(0);
+    }
+}
+
+struct TypeCommand {
+    executable: String,
+}
+
+impl TypeCommand {
+    pub fn new(executable: String) -> Self {
+        Self { executable }
+    }
+}
+
+impl RunnableCommand for TypeCommand {
+    fn run(&self, context: RunnableCommandContext) -> Result<(), CommandError> {
+        if !self.executable.is_empty() {
+            let executable = self.executable.to_lowercase();
+            if BUILTIN_COMMANDS.contains(&executable.as_str()) {
+                println!("{} is a shell builtin", executable);
+                return Ok(());
+            }
+
+            let candidate = find_executable(context.paths, &executable);
+
+            if candidate.is_none() {
+                println!("{}: not found", executable);
+                return Ok(());
+            }
+
+            let candidate = candidate.unwrap();
+
+            println!("{} is {}", executable, candidate.display());
+            Ok(())
+        } else {
+            println!("type is not valid");
+            Ok(())
+        }
+    }
+}
+
+struct ExternalCommand {
+    name: String,
+    program: PathBuf,
+    args: Vec<String>,
+}
+
+impl ExternalCommand {
+    pub fn new(name: String, program: PathBuf, args: Vec<String>) -> Self {
+        Self {
+            name,
+            program,
+            args,
+        }
+    }
+}
+
+impl RunnableCommand for ExternalCommand {
+    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
+        use std::process::{Command, Stdio};
+
+        let mut child = Command::new(&self.name)
+            .args(&self.args)
+            // .stdout(Stdio::piped())
+            // .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| CommandError::Execute)?;
+
+        // if let Some(out) = child.stdout.as_mut() {
+        //     let mut buf = String::new();
+        //     out.read_to_string(&mut buf).unwrap();
+
+        //     println!("{}", buf);
+        // }
+        child.wait().map_err(|_| CommandError::Execute)?;
+
+        // println!(
+        //     "Program was passed {} args (including program name).",
+        //     self.args.len() + 1
+        // );
+
+        // println!("Arg #0 (program name): {}", self.name);
+
+        // for (i, arg) in self.args.iter().enumerate() {
+        //     println!("Arg #{}: {}", i + 1, arg);
+        // }
+
+        // println!(
+        //     "Program Signature: {:?}",
+        //     self.program.to_string_lossy().as_bytes()
+        // );
+
+        Ok(())
+    }
+}
+
+fn resolve_command(
+    cmd: ParsedCommand,
+    paths: &[PathBuf],
+) -> Result<Box<dyn RunnableCommand>, CommandError> {
+    match cmd.name {
+        "exit" => Ok(Box::new(ExitCommand::new())),
+        "echo" => Ok(Box::new(EchoCommand::new(
+            cmd.args.into_iter().map(|a| a.to_string()).collect(),
+        ))),
+        "type" => Ok(Box::new(TypeCommand::new(
+            cmd.args.join("").trim().to_string(),
+        ))),
+        other => {
+            if let Some(path) = find_executable(paths, other) {
+                Ok(Box::new(ExternalCommand::new(
+                    cmd.name.to_string(),
+                    path,
+                    cmd.args.iter().map(|a| a.to_string()).collect(),
+                )))
+            } else {
+                Err(CommandError::NotFound(other.to_string()))
+            }
+        }
+    }
+}
+
+struct CommandRunner;
+
+impl CommandRunner {
+    pub fn run(
+        command: Result<Box<dyn RunnableCommand>, CommandError>,
+        context: RunnableCommandContext,
+    ) {
+        match command {
+            Ok(cmd) => {
+                if let Err(e) = cmd.run(context) {
+                    print_command_error(e);
+                }
+            }
+            Err(e) => print_command_error(e),
+        }
+    }
+}
 fn main() {
     let env_path = std::env::var("PATH").unwrap();
     let paths: Vec<_> = std::env::split_paths(&env_path).collect();
 
-    // iniciamos el stdout buffer
-    print_prompt();
-    // interface to input
     let stdin = std::io::stdin();
+    // let stdout = std::io::stdout();
+    print_prompt();
 
     loop {
         let mut input = String::new();
-        // read user line
-        // leemos el buffer de lectura
+
         stdin.read_line(&mut input).unwrap();
 
-        let command = Command::parse(&input);
+        let parsed_command = ParsedCommand::parse(&input);
 
-        match command.name {
-            "exit" => exit(),
-            "echo" => println!("{}", command.args.join(" ")),
-            "type" => {
-                let command_to_find = command.args.join("");
+        let command = resolve_command(parsed_command, &paths);
 
-                if command_to_find.is_empty() {
-                    println!("type is not valid");
-                    print_prompt();
-                    continue;
-                }
-
-                if BUILTIN_COMMANDS.contains(&command_to_find.as_str()) {
-                    println!("{} is a shell builtin", command_to_find);
-                    print_prompt();
-                    continue;
-                }
-
-                let candidate = paths.iter().map(|d| d.join(&command_to_find)).find(|d| {
-                    d.exists() && d.is_file() && check_execute_permissions(&d.display().to_string())
-                });
-
-                if candidate.is_none() {
-                    println!("{}: not found", command_to_find);
-                    print_prompt();
-                    continue;
-                }
-
-                let candidate = candidate.unwrap();
-                println!("{} is {}", command_to_find, candidate.display());
-            }
-            _ => command_not_found(&command.name),
-        }
-
+        CommandRunner::run(command, RunnableCommandContext { paths: &paths });
         print_prompt();
     }
 }
@@ -99,12 +247,12 @@ fn flush() {
     std::io::stdout().flush().unwrap();
 }
 
-fn exit() -> ! {
-    std::process::exit(0)
-}
+fn find_executable(paths: &[PathBuf], executable: &str) -> Option<PathBuf> {
+    let candidate = paths.iter().map(|d| d.join(&executable)).find(|d| {
+        d.exists() && d.is_file() && check_execute_permissions(&d.display().to_string())
+    })?;
 
-fn command_not_found(command: &str) {
-    println!("{}: command not found", command);
+    Some(candidate)
 }
 
 fn check_execute_permissions(path: &str) -> bool {
@@ -119,5 +267,12 @@ fn check_execute_permissions(path: &str) -> bool {
             permissions.mode() & 0o111 != 0
         }
         None => false,
+    }
+}
+
+fn print_command_error(err: CommandError) {
+    match err {
+        CommandError::NotFound(cmd) => println!("{}: command not found", cmd),
+        CommandError::Execute => println!("can execute"),
     }
 }
