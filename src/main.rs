@@ -145,29 +145,13 @@ impl RunnableCommand for ExternalCommand {
             .spawn()
             .map_err(|_| CommandError::Execute)?;
 
-        // if let Some(out) = child.stdout.as_mut() {
-        //     let mut buf = String::new();
-        //     out.read_to_string(&mut buf).unwrap();
+        if let Some(out) = child.stdout.as_mut() {
+            let mut buf = String::new();
+            out.read_to_string(&mut buf).unwrap();
 
-        //     println!("{}", buf);
-        // }
+            println!("{}", buf);
+        }
         child.wait().map_err(|_| CommandError::Execute)?;
-
-        // println!(
-        //     "Program was passed {} args (including program name).",
-        //     self.args.len() + 1
-        // );
-
-        // println!("Arg #0 (program name): {}", self.name);
-
-        // for (i, arg) in self.args.iter().enumerate() {
-        //     println!("Arg #{}: {}", i + 1, arg);
-        // }
-
-        // println!(
-        //     "Program Signature: {:?}",
-        //     self.program.to_string_lossy().as_bytes()
-        // );
 
         Ok(())
     }
