@@ -56,29 +56,32 @@ fn main() {
             "exit" => exit(),
             "echo" => println!("{}", command.args.join(" ")),
             "type" => {
-                let command_find = command.args.join("");
+                let command_to_find = command.args.join("");
 
-                if BUILTIN_COMMANDS.contains(&command_find.as_str()) {
-                    println!("{} is a shell builtin", command_find);
+                if command_to_find.is_empty() {
+                    println!("type is not valid");
                     print_prompt();
                     continue;
                 }
 
-                let command_found = paths.iter().find_map(|p| {
-                    if p.display().to_string().contains(&command_find) {
-                        Some(p.display())
-                    } else {
-                        None
-                    }
+                if BUILTIN_COMMANDS.contains(&command_to_find.as_str()) {
+                    println!("{} is a shell builtin", command_to_find);
+                    print_prompt();
+                    continue;
+                }
+
+                let candidate = paths.iter().map(|d| d.join(&command_to_find)).find(|d| {
+                    d.exists() && d.is_file() && check_execute_permissions(&d.display().to_string())
                 });
 
-                if command_found.is_none() {
-                    command_not_found(&command_find);
+                if candidate.is_none() {
+                    println!("{}: not found", command_to_find);
                     print_prompt();
                     continue;
                 }
 
-                println!("{} is {}", command_find, command_found.unwrap());
+                let candidate = candidate.unwrap();
+                println!("{} is {}", command_to_find, candidate.display());
             }
             _ => command_not_found(&command.name),
         }
@@ -101,5 +104,20 @@ fn exit() -> ! {
 }
 
 fn command_not_found(command: &str) {
-    println!("{}: not found", command);
+    println!("{}: command not found", command);
+}
+
+fn check_execute_permissions(path: &str) -> bool {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let metadata = fs::metadata(path).ok();
+
+    match metadata {
+        Some(meta) => {
+            let permissions = meta.permissions();
+            permissions.mode() & 0o111 != 0
+        }
+        None => false,
+    }
 }
