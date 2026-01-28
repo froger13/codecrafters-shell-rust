@@ -45,6 +45,7 @@ impl<'a> ParsedCommand<'a> {
 
 struct RunnableCommandContext<'a> {
     paths: &'a Vec<PathBuf>,
+    home_path: &'a str,
 }
 
 trait RunnableCommand {
@@ -147,8 +148,13 @@ impl CdCommand {
 }
 
 impl RunnableCommand for CdCommand {
-    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
-        let path = Path::new(&self.new_path);
+    fn run(&self, context: RunnableCommandContext) -> Result<(), CommandError> {
+        let path = if self.new_path == "~" {
+            Path::new(context.home_path)
+        } else {
+            Path::new(&self.new_path)
+        };
+
         std::env::set_current_dir(&path)
             .map_err(|_| CommandError::NotExistsDirectoryOrFile(self.new_path.clone()))?;
         Ok(())
@@ -225,6 +231,8 @@ impl CommandRunner {
 }
 fn main() {
     let env_path = std::env::var("PATH").unwrap();
+    let home_path = std::env::var("HOME").unwrap();
+
     let paths: Vec<_> = std::env::split_paths(&env_path).collect();
 
     let stdin = std::io::stdin();
@@ -240,7 +248,13 @@ fn main() {
 
         let command = resolve_command(parsed_command, &paths);
 
-        CommandRunner::run(command, RunnableCommandContext { paths: &paths });
+        CommandRunner::run(
+            command,
+            RunnableCommandContext {
+                paths: &paths,
+                home_path: &home_path,
+            },
+        );
         print_prompt();
     }
 }
