@@ -149,7 +149,7 @@ impl CdCommand {
 
 impl RunnableCommand for CdCommand {
     fn run(&self, context: RunnableCommandContext) -> Result<(), CommandError> {
-        let path = if self.new_path == "~" {
+        let path = if self.new_path == "~" || self.new_path.is_empty() {
             Path::new(context.home_path)
         } else {
             Path::new(&self.new_path)
