@@ -14,9 +14,9 @@ un simple string. Asi se pone en practica la poo
 
 */
 
-use std::{io::Write, path::PathBuf};
+use std::{ffi::OsStr, io::Write, path::PathBuf};
 
-const BUILTIN_COMMANDS: [&str; 3] = ["echo", "exit", "type"];
+const BUILTIN_COMMANDS: [&str; 4] = ["echo", "exit", "type", "pwd"];
 
 enum CommandError {
     NotFound(String),
@@ -115,17 +115,33 @@ impl RunnableCommand for TypeCommand {
     }
 }
 
+struct PwdCommand;
+
+impl PwdCommand {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
+
+impl RunnableCommand for PwdCommand {
+    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
+        let cwd = std::env::current_dir().map_err(|_| CommandError::Execute)?;
+        println!("{}", cwd.display());
+        Ok(())
+    }
+}
+
 struct ExternalCommand {
-    _name: String,
-    program: PathBuf,
+    name: String,
+    _program: PathBuf,
     args: Vec<String>,
 }
 
 impl ExternalCommand {
     pub fn new(name: String, program: PathBuf, args: Vec<String>) -> Self {
         Self {
-            _name: name,
-            program,
+            name: name,
+            _program: program,
             args,
         }
     }
@@ -133,15 +149,7 @@ impl ExternalCommand {
 
 impl RunnableCommand for ExternalCommand {
     fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
-        use std::process::Command;
-
-        let mut child = Command::new(&self.program)
-            .args(&self.args)
-            .spawn()
-            .map_err(|_| CommandError::Execute)?;
-
-        child.wait().map_err(|_| CommandError::Execute)?;
-
+        execute_process(&self.name, &self.args)?;
         Ok(())
     }
 }
@@ -158,6 +166,7 @@ fn resolve_command(
         "type" => Ok(Box::new(TypeCommand::new(
             cmd.args.join("").trim().to_string(),
         ))),
+        "pwd" => Ok(Box::new(PwdCommand::new())),
         other => {
             if let Some(path) = find_executable(paths, other) {
                 Ok(Box::new(ExternalCommand::new(
@@ -248,4 +257,20 @@ fn print_command_error(err: CommandError) {
         CommandError::NotFound(cmd) => println!("{}: command not found", cmd),
         CommandError::Execute => println!("can execute"),
     }
+}
+
+fn execute_process<P>(program: P, args: &[String]) -> Result<(), CommandError>
+where
+    P: AsRef<OsStr>,
+{
+    use std::process::Command;
+
+    let mut child = Command::new(program)
+        .args(args)
+        .spawn()
+        .map_err(|_| CommandError::Execute)?;
+
+    child.wait().map_err(|_| CommandError::Execute)?;
+
+    Ok(())
 }
