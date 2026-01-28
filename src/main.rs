@@ -14,12 +14,17 @@ un simple string. Asi se pone en practica la poo
 
 */
 
-use std::{ffi::OsStr, io::Write, path::PathBuf};
+use std::{
+    ffi::OsStr,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
-const BUILTIN_COMMANDS: [&str; 4] = ["echo", "exit", "type", "pwd"];
+const BUILTIN_COMMANDS: [&str; 5] = ["echo", "exit", "type", "pwd", "cd"];
 
 enum CommandError {
     NotFound(String),
+    NotExistsDirectoryOrFile(String),
     Execute,
 }
 
@@ -131,6 +136,25 @@ impl RunnableCommand for PwdCommand {
     }
 }
 
+struct CdCommand {
+    new_path: String,
+}
+
+impl CdCommand {
+    pub fn new(new_path: String) -> Self {
+        Self { new_path }
+    }
+}
+
+impl RunnableCommand for CdCommand {
+    fn run(&self, _context: RunnableCommandContext) -> Result<(), CommandError> {
+        let path = Path::new(&self.new_path);
+        std::env::set_current_dir(&path)
+            .map_err(|_| CommandError::NotExistsDirectoryOrFile(self.new_path.clone()))?;
+        Ok(())
+    }
+}
+
 struct ExternalCommand {
     name: String,
     _program: PathBuf,
@@ -167,6 +191,7 @@ fn resolve_command(
             cmd.args.join("").trim().to_string(),
         ))),
         "pwd" => Ok(Box::new(PwdCommand::new())),
+        "cd" => Ok(Box::new(CdCommand::new(cmd.args.join("")))),
         other => {
             if let Some(path) = find_executable(paths, other) {
                 Ok(Box::new(ExternalCommand::new(
@@ -255,7 +280,10 @@ fn check_execute_permissions(path: &str) -> bool {
 fn print_command_error(err: CommandError) {
     match err {
         CommandError::NotFound(cmd) => println!("{}: command not found", cmd),
-        CommandError::Execute => println!("can execute"),
+        CommandError::Execute => println!("can't execute"),
+        CommandError::NotExistsDirectoryOrFile(path) => {
+            println!("cd: {}: No such file or directory", path)
+        }
     }
 }
 
